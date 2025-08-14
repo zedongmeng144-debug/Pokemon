@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>ポケモン風ゲーム</title>
+<style>
+  body { background: #000; margin: 0; font-family: sans-serif; color: white; }
+  canvas { display: block; margin: auto; background: #a3d9a5; }
+  #ui {
+    width: 320px; margin: auto; background: rgba(0,0,0,0.7); padding: 10px;
+    font-size: 14px; border: 2px solid white;
+  }
+  button { margin: 4px; }
+</style>
+</head>
+<body>
+<canvas id="game" width="320" height="320"></canvas>
+<div id="ui"></div>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+const ui = document.getElementById("ui");
+
+const map = [
+  [0,0,0,0,0,0,0,0,0,0],
+  [0,1,1,0,0,0,0,1,1,0],
+  [0,1,0,0,0,1,0,0,1,0],
+  [0,0,0,0,0,0,0,0,0,0],
+  [0,0,1,0,0,0,0,1,0,0],
+  [0,0,0,0,1,1,0,0,0,0],
+  [0,0,0,0,0,0,0,0,0,0],
+  [0,1,1,0,0,0,0,1,1,0],
+  [0,0,0,0,0,0,0,0,0,0],
+  [0,0,0,0,0,0,0,0,0,0],
+];
+
+let player = {x: 0, y: 0};
+let gameMode = "map";
+let playerHP = 30;
+let inventory = [];
+let activeMonster = null;
+
+// モンスター一覧（進化先・技を追加）
+const monsters = [
+  {
+    name: "スライム",
+    evo: {level: 5, name: "キングスライム"},
+    baseHP: 8, atk: 2,
+    moves: [
+      {name: "たいあたり", power: 3, hit: 0.95},
+      {name: "スラッシュ", power: 5, hit: 0.8}
+    ]
+  },
+  {
+    name: "コウモリ",
+    evo: {level: 6, name: "デスバット"},
+    baseHP: 10, atk: 3,
+    moves: [
+      {name: "かみつく", power: 4, hit: 0.9},
+      {name: "つばさでうつ", power: 6, hit: 0.75}
+    ]
+  },
+  {
+    name: "ゴブリン",
+    evo: {level: 7, name: "ゴブリンキング"},
+    baseHP: 12, atk: 4,
+    moves: [
+      {name: "パンチ", power: 4, hit: 0.9},
+      {name: "きりつけ", power: 7, hit: 0.7}
+    ]
+  }
+];
+
+let enemy = null;
+
+function drawMap() {
+  for (let y=0; y<10; y++) {
+    for (let x=0; x<10; x++) {
+      if (map[y][x] === 0) ctx.fillStyle = "#88c070";
+      else ctx.fillStyle = "#228B22";
+      ctx.fillRect(x*32, y*32, 32, 32);
+    }
+  }
+  ctx.fillStyle = "red";
+  ctx.fillRect(player.x*32, player.y*32, 32, 32);
+}
+
+document.addEventListener("keydown", e => {
+  if (gameMode === "map") {
+    let nx = player.x;
+    let ny = player.y;
+    if (e.key === "ArrowUp") ny--;
+    if (e.key === "ArrowDown") ny++;
+    if (e.key === "ArrowLeft") nx--;
+    if (e.key === "ArrowRight") nx++;
+    if (nx>=0 && nx<10 && ny>=0 && ny<10 && map[ny][nx] === 0) {
+      player.x = nx;
+      player.y = ny;
+      if (Math.random() < 0.15) startBattle();
+    }
+    drawMap();
+  }
+});
+
+function startBattle() {
+  gameMode = "battle";
+  const base = monsters[Math.floor(Math.random()*monsters.length)];
+  enemy = {
+    ...base,
+    hp: base.baseHP + Math.floor(Math.random()*3),
+    level: Math.floor(Math.random()*3) + 1
+  };
+  ui.innerHTML = `${enemy.name} Lv.${enemy.level} が現れた！<br>` + moveButtons();
+}
+
+function moveButtons() {
+  return enemy.moves.map((m,i)=>`<button onclick="attack(${i})">${m.name}</button>`).join("") +
+    `<button onclick="catchMonster()">つかまえる</button>
+     <button onclick="run()">にげる</button>`;
+}
+
+function attack(moveIndex) {
+  const move = enemy.moves[moveIndex];
+  if (Math.random() < move.hit) {
+    enemy.hp -= move.power;
+  } else {
+    ui.innerHTML += `<br>技がはずれた！`;
+  }
+  if (enemy.hp <= 0) {
+    gainExp(enemy.level*5);
+    ui.innerHTML = `${enemy.name}を倒した！<br><button onclick="endBattle()">マップへ</button>`;
+    return;
+  }
+  playerHP -= enemy.atk;
+  if (playerHP <= 0) {
+    ui.innerHTML = `あなたは倒れた…<br><button onclick="restart()">やりなおす</button>`;
+    return;
+  }
+  ui.innerHTML = `${enemy.name} HP:${enemy.hp} / あなたHP:${playerHP}<br>` + moveButtons();
+}
+
+function catchMonster() {
+  if (Math.random() < 0.4) {
+    const caught = {...enemy, exp: 0};
+    inventory.push(caught);
+    if (!activeMonster) activeMonster = caught;
+    ui.innerHTML = `${enemy.name}を捕まえた！<br>手持ち: ${inventory.map(m=>m.name+"Lv."+m.level).join(", ")}<br><button onclick="endBattle()">マップへ</button>`;
+  } else {
+    ui.innerHTML = `${enemy.name}は逃げた！<br><button onclick="endBattle()">マップへ</button>`;
+  }
+}
+
+function run() {
+  if (Math.random() < 0.7) {
+    ui.innerHTML = `うまく逃げられた！<br><button onclick="endBattle()">マップへ</button>`;
+  } else {
+    ui.innerHTML = `逃げられなかった！<br>` + moveButtons();
+  }
+}
+
+function gainExp(amount) {
+  if (!activeMonster) return;
+  activeMonster.exp += amount;
+  if (activeMonster.exp >= activeMonster.level * 10) {
+    activeMonster.level++;
+    activeMonster.exp = 0;
+    ui.innerHTML += `<br>${activeMonster.name}はLv.${activeMonster.level}になった！`;
+    if (activeMonster.evo && activeMonster.level >= activeMonster.evo.level) {
+      activeMonster.name = activeMonster.evo.name;
+      ui.innerHTML += `<br>なんと！${activeMonster.name}に進化した！`;
+    }
+  }
+}
+
+function endBattle() {
+  gameMode = "map";
+  drawMap();
+  ui.innerHTML = "フィールドを移動中…";
+}
+
+function restart() {
+  playerHP = 30;
+  inventory = [];
+  activeMonster = null;
+  player = {x:0, y:0};
+  gameMode = "map";
+  drawMap();
+  ui.innerHTML = "フィールドを移動中…";
+}
+
+drawMap();
+ui.innerHTML = "フィールドを移動中…";
+</script>
+</body>
+</html>
